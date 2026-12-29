@@ -155,6 +155,22 @@ Changes after the protocol was frozen (2026-11-20, before the pilot). None yet.
     setup commit with `git add -f`; the tools' own data (`.code-review-graph/`) stays untracked.
   - **Check.** A mock run on xarray (TS, GF, CR, two repeats each) restored every workspace. The pilot was resumed.
 
+- **E11-D10 (2026-11-24, main run, T2 at 1,587/2,500): an MCP server that is connected but lists no tools.**
+  - **What happened.** On 2026-11-23 at 10:03 IST the run `microsoft__vscode-131947|TT|r2` started with the TypeTrace
+    server reported as "connected" but with none of its tools listed. The runner recorded an `init_mismatch` and halted,
+    as the protocol says. No scored run was lost.
+  - **What is known.** The TT and TS runs on the same issue and setup had the tool and used it (TT r1, TS r2). The
+    build was unchanged and no out-of-memory kill was logged at that time. It is the only such case in the main run so
+    far. The cause was not found: no server log is kept, so a fault in TypeTrace's server or in Claude Code is not
+    ruled out.
+  - **Change (owner approved).** Such a start is recorded as `infra_error:mcp_no_tools` and retried once, like a server
+    that fails to start (E11-D04). It applies to every arm with an MCP server, and only when the arm's server lists
+    none of its tools and nothing else differs. A partial list, or any other mismatch, still stops the run.
+  - **It can favour the arm it happens to,** because a real user would have met the failure. The count per arm is
+    therefore reported with the results.
+  - **Record corrected.** The one record was reclassified (backup kept outside the repository).
+  - **No effect on what the agent sees in a scored run, or on scoring.**
+
 ## Pilot completed (2026-11-21)
 
 - **Size and cost.** 900 runs (3 tasks × 30 items × 5 arms × 2 repeats), all scored. Run cost: $2.47 (T1), $3.32 (T2)

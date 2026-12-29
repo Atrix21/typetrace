@@ -503,6 +503,7 @@ async function main() {
               ...(MOCK && process.env.EXP11_POSITIVE_CONTROL === '1' ? { extraArgs: ['--setting-sources', 'user,project,local'] } : {}),
             });
             let mismatch: string[] = [];
+            let ownListed = 0; // tools of the arm's own MCP server that the init event lists
             const tools = [...PROJECT_TOOLS, 'Bash'];
             const r = await runClaude(spec, it.prompt, { run_id: p.run_id, task_id: it.id, condition: `exp11:${TASK}:${p.arm}`, repeat: p.repeat, model: MODEL, workspace_hash: sha(su.ws).slice(0, 12) }, {
               guard: pool.guard(acctName), timeoutMs: TIMEOUT_S * 1000, transcriptPath: path.join(OUT, 'transcripts', `${safe}.jsonl`),
@@ -513,6 +514,7 @@ async function main() {
                 initSkills = { skills: init?.skills ?? [], slash: init?.slash_commands ?? [] };
                 const m = checkInit(init, { mcp: su.mcp, model: MODEL, version, mock: MOCK, billing: 'subscription', project: { tools, required: own, forbidden } });
                 mismatch = m.details;
+                ownListed = su.mcp ? (init?.tools ?? []).filter((t: unknown) => String(t).startsWith(`mcp__${su.mcp!.name}__`)).length : 0;
                 if (MOCK && process.env.EXP11_POSITIVE_CONTROL === '1') return null; // let the request-level detector see the leak
                 if (MOCK && process.env.EXP11_FORCE_INIT_MISMATCH === '1') return 'forced'; // test of the abort path (mock only)
                 return m.categories.length ? m.categories.join(',') : null;
@@ -530,9 +532,12 @@ async function main() {
             const raw = ps.result?.structured_output ?? ps.lastStructured ?? null;
             const oc = r.outcome;
             // An MCP server that did not start (e.g. killed when memory ran out) is infrastructure, not a wrong setup.
-            const mcpStartOnly = oc.status === 'init_mismatch' && /mcp_not_connected/.test(oc.reason ?? '') && (oc.reason ?? '').split(',').every((c) => ['mcp_not_connected', 'missing_tool'].includes(c.trim()));
+            const mcpNotStarted = oc.status === 'init_mismatch' && /mcp_not_connected/.test(oc.reason ?? '') && (oc.reason ?? '').split(',').every((c) => ['mcp_not_connected', 'missing_tool'].includes(c.trim()));
+            // E11-D10: the server is "connected" but lists none of its tools, and nothing else differs. A partial list still halts.
+            const mcpNoTools = oc.status === 'init_mismatch' && (oc.reason ?? '') === 'missing_tool' && !!su.mcp && ownListed === 0 && mismatch.length > 0 && mismatch.every((d) => d.startsWith(`missing tool: mcp__${su.mcp!.name}__`));
+            const mcpStartOnly = mcpNotStarted || mcpNoTools;
             if (oc.status === 'infra_error' || oc.status === 'init_mismatch' || oc.status === 'aborted') {
-              const ex = { run_id: p.run_id, item: it.id, arm: p.arm, attempt, account: label(acctName), excluded: mcpStartOnly ? 'infra_error:mcp_start' : oc.status === 'infra_error' ? `infra_error:${oc.infra_kind}` : oc.status, excluded_kind: mcpStartOnly ? 'infra_error' : oc.status, retryable: mcpStartOnly || oc.status !== 'init_mismatch', detail: [oc.reason, ...mismatch, oc.text].filter(Boolean).join(' | ').slice(0, 600), cost_ledger_usd: r.cost.ledger };
+              const ex = { run_id: p.run_id, item: it.id, arm: p.arm, attempt, account: label(acctName), excluded: mcpNoTools ? 'infra_error:mcp_no_tools' : mcpStartOnly ? 'infra_error:mcp_start' : oc.status === 'infra_error' ? `infra_error:${oc.infra_kind}` : oc.status, excluded_kind: mcpStartOnly ? 'infra_error' : oc.status, retryable: mcpStartOnly || oc.status !== 'init_mismatch', detail: [oc.reason, ...mismatch, oc.text].filter(Boolean).join(' | ').slice(0, 600), cost_ledger_usd: r.cost.ledger };
               append('excluded.jsonl', ex); excl.push(ex);
               if (oc.infra_kind === 'limit') { pool.exhausted(acctName, oc.text ?? oc.reason ?? 'limit'); usageLimited = true; attempt--; continue; }
               log(`w${w} ${p.run_id} EXCLUDED ${ex.excluded} ${ex.detail.slice(0, 200)}`);

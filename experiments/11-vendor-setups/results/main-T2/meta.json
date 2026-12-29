@@ -1,0 +1,34 @@
+{
+  "run": "main-T2",
+  "status": "completed",
+  "set": "main",
+  "task": "T2",
+  "n": 250,
+  "arms": [
+    "G0",
+    "TT",
+    "TS",
+    "GF",
+    "CR"
+  ],
+  "model": "claude-haiku-5-5",
+  "effort": "high",
+  "repeats": 2,
+  "max_turns": 40,
+  "items": 250,
+  "claude_version": "2.1.327",
+  "mock": false,
+  "accounts": [
+    "login1",
+    "login2"
+  ],
+  "system_prompt_sha": "cc79beca37e77227",
+  "schema_sha": "53ca3a9507c3b138",
+  "run_usd": 1,
+  "workers": 1,
+  "updated": "2026-11-25T01:38:25.984Z",
+  "halted": null,
+  "n_plan": 2500,
+  "n_scored": 2500,
+  "ledger_usd": 25.666830349999984
+}
